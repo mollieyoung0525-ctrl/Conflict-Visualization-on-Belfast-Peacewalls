@@ -22,6 +22,7 @@
     .legend .citydot{ width:16px; height:16px; border-radius:50%; background:#c04dff; border:2px solid #fff; flex:none; }
     .legend .conn{ border-top:4px dashed #00e5ff; }
     .legend .vconn{ border-top:4px dashed #ffe500; }
+    .legend .mdot{ width:16px; height:16px; border-radius:50%; background:#ff4d8d; border:2px solid #fff; flex:none; }
     .legend .vdot{ width:16px; height:16px; border-radius:50%; background:#ffe500; border:2px solid #fff; flex:none; }
     .num-icon{ display:flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:50%; background:#ff8a3d; color:#0b1020; font-weight:700; font-size:0.76rem; border:2px solid #fff; cursor:pointer; }
     .num-icon.main{ background:#c04dff; }
@@ -35,6 +36,7 @@
     .pop .hdr.vert .name{ color:#1a1400; }
     .pop.wide{ width:300px; }
     .pop .desc.scroll{ max-height:240px; overflow-y:auto; padding-right:6px; }
+    .pop .hdr.mural{ background:linear-gradient(135deg,#ff4d8d,#b3245c); }
     .pop .hdr.wall{ background:linear-gradient(135deg,#ff8a3d,#c0552a); }
     .pop .hdr .name{ font-size:1.05rem; font-weight:700; color:#fff; }
     .pop .body{ padding:12px 15px; }
@@ -54,6 +56,7 @@
     <label class="row"><input type="checkbox" data-layer="peace" checked><span class="sw wall"></span> Peace wall</label>
     <label class="row"><input type="checkbox" data-layer="main" checked><span class="sw mainwall"></span> Main wall (muralism)</label>
     <label class="row"><input type="checkbox" data-layer="place" checked><span class="citydot"></span> Main place / city</label>
+    <label class="row"><input type="checkbox" data-layer="mural" checked><span class="mdot"></span> Mural narrative shifts</label>
     <label class="row"><input type="checkbox" data-layer="troubles" checked><span class="sw conn"></span> Troubles connection</label>
     <label class="row"><input type="checkbox" data-layer="global" checked><span class="sw vconn"></span> Global connections</label>
   </div>
@@ -69,18 +72,20 @@
     function clean(v){ return (v===null||v===undefined)?"":String(v).trim(); }
     function hasMain(s){ return /\bMAIN\b/i.test(clean(s)); }
     function isMain(p){ return hasMain(p.label) || hasMain(p.Name) || hasMain(p.Description); }
+    function isMural(p){ return clean(p.type).toLowerCase()==="mural"; }
     function isVertical(p){ return clean(p.type).toLowerCase()==="vertical"; }
     function popupHtml(p,n){
       var name=(clean(p.Name)||clean(p.label)||"Peace wall"); if(n) name+=" (#"+n+")";
-      var vert=isVertical(p); var hc=vert?"vert":(isMain(p)?"main":"wall");
-      var h='<div class="pop'+(vert?' wide':'')+'"><div class="hdr '+hc+'"><div class="name">'+name+'</div></div><div class="body">';
-      if(clean(p.Date)&&vert) h+='<div class="desc" style="color:#9fb3d9;font-size:0.78rem;margin-bottom:6px">'+clean(p.Date)+'</div>';
-      if(clean(p.Description)) h+='<div class="desc'+(vert?' scroll':'')+'">'+clean(p.Description)+'</div>';
+      var vert=isVertical(p); var mur=isMural(p); var hc=vert?"vert":(mur?"mural":(isMain(p)?"main":"wall"));
+      var h='<div class="pop'+((vert||mur)?' wide':'')+'"><div class="hdr '+hc+'"><div class="name">'+name+'</div></div><div class="body">';
+      if(clean(p.Image)) h+='<img src="'+clean(p.Image)+'" alt="'+name.replace(/"/g,'&quot;')+'" style="display:block;width:100%;border-radius:4px;margin-bottom:8px">';
+      if(clean(p.Date)&&(vert||mur)) h+='<div class="desc" style="color:#9fb3d9;font-size:0.78rem;margin-bottom:6px">'+clean(p.Date)+'</div>';
+      if(clean(p.Description)) h+='<div class="desc'+((vert||mur)?' scroll':'')+'">'+clean(p.Description)+'</div>';
       return h+'</div></div>';
     }
 
     var wallBounds=[]; var allBounds=null; var count=0;
-    var groups={ peace:L.layerGroup().addTo(map), main:L.layerGroup().addTo(map), place:L.layerGroup().addTo(map), troubles:L.layerGroup().addTo(map), global:L.layerGroup().addTo(map) };
+    var groups={ peace:L.layerGroup().addTo(map), main:L.layerGroup().addTo(map), place:L.layerGroup().addTo(map), troubles:L.layerGroup().addTo(map), global:L.layerGroup().addTo(map), mural:L.layerGroup().addTo(map) };
 
     function addWalls(data){
       (data.features||[]).forEach(function(f){ f._n=++count; });
@@ -109,12 +114,12 @@
       var mainLL=null; var conn=[]; var vconn=[];
       (data.features||[]).forEach(function(f){
         var p=f.properties||{}; var c=f.geometry.coordinates; var ll=[c[1],c[0]];
-        var vert=isVertical(p);
-        var main=!vert&&(hasMain(p.Description)||(clean(p.type).toLowerCase()==="within"));
-        if(vert){ vconn.push(ll); } else if(main){ mainLL=ll; } else { conn.push(ll); }
-        var sz=main?24:16; var col=vert?"#ffe500":(main?"#c04dff":"#00e5ff");
+        var vert=isVertical(p); var mur=isMural(p);
+        var main=!vert&&!mur&&(hasMain(p.Description)||(clean(p.type).toLowerCase()==="within"));
+        if(mur){ } else if(vert){ vconn.push(ll); } else if(main){ mainLL=ll; } else { conn.push(ll); }
+        var sz=main?24:16; var col=mur?"#ff4d8d":(vert?"#ffe500":(main?"#c04dff":"#00e5ff"));
         var dot=L.divIcon({html:'<div style="width:'+sz+'px;height:'+sz+'px;border-radius:50%;background:'+col+';border:3px solid #fff;"></div>',className:"",iconSize:[sz,sz]});
-        var tgt=vert?groups.global:(main?groups.place:groups.troubles);
+        var tgt=mur?groups.mural:(vert?groups.global:(main?groups.place:groups.troubles));
         L.marker(ll,{icon:dot,zIndexOffset:800}).bindPopup(popupHtml(p)).addTo(tgt);
       });
       function drawLinks(list,color,tgt){ list.forEach(function(ll){
